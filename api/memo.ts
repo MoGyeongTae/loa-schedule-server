@@ -61,6 +61,7 @@ function parseMemoId(value: string): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+// 일정 API(canManageEvent)와 같은 규칙: 관리자(user_role 1, 2) 또는 작성자.
 function canManageMemo(user: AuthUser, uid: number): boolean {
   return user.user_role === 1 || user.user_role === 2 || user.id === uid;
 }
@@ -287,4 +288,38 @@ memoRouter.put("/:id", async (req, res) => {
   }
 
   res.json(toMemoResponse(data as MemoRow));
+});
+
+memoRouter.delete("/:id", async (req, res) => {
+  const id = parseMemoId(req.params.id);
+
+  if (id == null) {
+    res.status(400).json({ error: "invalid id" });
+    return;
+  }
+
+  const { data: memo, error: findError } = await findMemo(id);
+
+  if (findError) {
+    res.status(500).json({ error: findError.message });
+    return;
+  }
+
+  if (!memo) {
+    res.status(404).json({ error: "메모를 찾을 수 없습니다." });
+    return;
+  }
+
+  if (!requireMemoManagePermission(req.user, (memo as MemoRow).uid, res)) {
+    return;
+  }
+
+  const { error } = await supabase.from("monthly_memos").delete().eq("id", id);
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  res.status(204).send();
 });
