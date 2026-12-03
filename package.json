@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "tsx watch index.ts",
     "start": "tsx index.ts",
-    "create-user": "tsx create-user.ts",
+    "create-user": "tsx util/auth/create-user.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {
