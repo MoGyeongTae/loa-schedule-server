@@ -1,0 +1,721 @@
+openapi: 3.1.0
+info:
+  title: loa-schedule-server API
+  version: 1.0.0
+  description: |
+    로아 일정 서버 API 문서입니다. 이 파일은 손으로 관리합니다.
+    **API 동작을 바꾸면 이 파일(`openapi.yaml`)도 같은 PR에서 함께 고쳐 주세요.**
+
+    ## 인증
+    - `POST /api/auth/login`과 `OPTIONS` 요청을 뺀 **모든 요청**(`/health` 포함)은
+      `Authorization: Bearer <JWT>` 헤더가 필요합니다.
+    - 토큰이 없거나, 형식이 틀리거나, 만료/위조된 경우 모두
+      `401 { "error": "로그인이 필요합니다." }`를 돌려줍니다.
+    - 인증은 라우트보다 먼저 검사합니다. 그래서 없는 경로도 토큰이 없으면 401이고,
+      토큰이 있으면 Express 기본 404(HTML)입니다.
+
+    ## 요청 본문
+    - `Content-Type: application/json`을 기본으로 합니다
+      (`application/x-www-form-urlencoded`도 파싱은 되지만 배열/객체 필드에는 맞지 않습니다).
+    - JSON 문법이 깨진 본문은 Express 기본 오류 처리기가 **HTML** 400 응답을 돌려줍니다
+      (`{ error }` 모양이 아님).
+
+    ## 오류 응답
+    API 오류는 `{ "error": "<메시지>" }` 모양입니다(`/health`만 `{ ok: false, error }`).
+    500의 `error`에는 DB(Supabase) 오류 메시지가 그대로 들어갑니다.
+
+    ## 사용자 권한(user_role)
+    `1`=최고관리자, `2`=일반관리자, `3`=일반유저.
+servers:
+  - url: http://localhost:3000
+    description: 로컬 개발 서버 (PORT 환경 변수로 바뀔 수 있음)
+tags:
+  - name: auth
+    description: 로그인
+  - name: schedule
+    description: 일정
+  - name: memo
+    description: 월별 메모 (모든 사용자 공용)
+  - name: system
+    description: 상태 확인
+security:
+  - bearerAuth: []
+
+paths:
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: 로그인
+      description: |
+        아이디/비밀번호로 로그인하고 JWT를 발급합니다. **인증 없이 호출합니다.**
+        `user_id`는 앞뒤 공백을 지우고 비교합니다. 토큰 유효기간은 7일입니다.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+            example:
+              user_id: admin
+              password: my-password
+      responses:
+        "200":
+          description: 로그인 성공
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+              example:
+                message: 로그인 성공
+                token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiYWRtaW4ifQ.signature
+        "400":
+          description: 필수 값 누락 (`user_id`가 문자열이 아니거나 공백뿐, 또는 `password`가 비었을 때)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                user_id:
+                  value: { error: user_id is required }
+                password:
+                  value: { error: password is required }
+        "401":
+          description: 아이디가 없거나 비밀번호가 틀림
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: 아이디 또는 비밀번호가 올바르지 않습니다.
+        "500":
+          description: DB 오류, 또는 사용자의 display_name이 비어 있음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                displayName:
+                  value: { error: 사용자 이름을 확인할 수 없습니다. }
+
+  /api/schedule/events:
+    get:
+      tags: [schedule]
+      summary: 기간별 일정 목록
+      description: |
+        `event_date`가 `event_date_start` 이상, `event_date_end` 이하인 일정을 `id` 오름차순으로 돌려줍니다.
+        `event_date`가 null인 일정은 나오지 않습니다. 결과가 없으면 빈 배열입니다.
+      operationId: listScheduleEvents
+      parameters:
+        - name: event_date_start
+          in: query
+          required: true
+          description: 시작 날짜/시각. `Date.parse`로 읽을 수 있는 값(예 `2026-12-01`, `2026-12-01T00:00:00+09:00`). 빈 문자열은 없는 것으로 봅니다.
+          schema:
+            type: string
+          example: "2026-12-01"
+        - name: event_date_end
+          in: query
+          required: true
+          description: 끝 날짜/시각(포함). `event_date_start`보다 앞이면 안 됩니다.
+          schema:
+            type: string
+          example: "2026-12-31T23:59:59+09:00"
+      responses:
+        "200":
+          description: 일정 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScheduleEvent"
+              examples:
+                list:
+                  value:
+                    - id: 42
+                      created_at: "2026-12-03T09:30:00.123456+00:00"
+                      name: 카멘 하드
+                      start_time: "20:00"
+                      end_time: "22:00"
+                      week_days: [3]
+                      event_options: { difficulty: hard }
+                      event_date: "2026-12-10T11:00:00+00:00"
+                      user_name: 홍길동
+                      uid: 1
+        "400":
+          description: 쿼리 값 오류
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                missing:
+                  value: { error: event_date_start and event_date_end are required }
+                invalid:
+                  value: { error: event_date_start and event_date_end must be valid dates }
+                order:
+                  value: { error: event_date_start must be before or equal to event_date_end }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      tags: [schedule]
+      summary: 일정 만들기
+      description: |
+        일정을 만듭니다. `uid`와 `user_name`은 토큰의 사용자(id, display_name)로 채우며 본문 값은 무시합니다.
+        선택 필드에 `""`나 `null`을 보내면 null로 저장합니다.
+        `name` 외 필드는 서버에서 형식 검사를 하지 않으므로, DB 컬럼 타입에 맞지 않는 값이면 500이 납니다.
+      operationId: createScheduleEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleEventCreate"
+            example:
+              name: 카멘 하드
+              start_time: "20:00"
+              end_time: "22:00"
+              week_days: [3]
+              event_options: { difficulty: hard }
+              event_date: "2026-12-10T20:00:00+09:00"
+      responses:
+        "201":
+          description: 생성된 일정
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleEvent"
+              examples:
+                created:
+                  $ref: "#/components/examples/ScheduleEvent"
+        "400":
+          description: "`name`이 문자열이 아니거나 공백뿐"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: name is required
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/schedule/events/{id}:
+    parameters:
+      - $ref: "#/components/parameters/EventId"
+    get:
+      tags: [schedule]
+      summary: 일정 하나 조회
+      description: 로그인한 사용자는 누구나 조회할 수 있습니다.
+      operationId: getScheduleEvent
+      responses:
+        "200":
+          description: 일정
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleEvent"
+              examples:
+                event:
+                  $ref: "#/components/examples/ScheduleEvent"
+        "400":
+          $ref: "#/components/responses/InvalidId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [schedule]
+      summary: 일정 수정 (부분 수정)
+      description: |
+        보낸 필드만 바꿉니다(PATCH처럼 동작). 보내지 않은 필드는 그대로 둡니다.
+        선택 필드에 `""`나 `null`을 보내면 null로 바꿉니다. `uid`, `user_name`은 바꿀 수 없습니다(무시).
+
+        **권한:** user_role이 1(최고관리자) 또는 2(일반관리자)이거나, 일정 작성자(`uid`)만 수정할 수 있습니다.
+
+        검사 순서: id 형식(400) → 일정 존재(404) → 권한(403) → `name` 값(400).
+
+        **주의(현재 동작):** 바꿀 필드가 하나도 없으면(본문 없음 또는 `{}`) DB 단계에서
+        `500 { "error": "Cannot coerce the result to a single JSON object" }`가 납니다.
+        최소 한 개 필드를 보내 주세요.
+      operationId: updateScheduleEvent
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleEventUpdate"
+            example:
+              name: 카멘 하드 (시간 변경)
+              start_time: "21:00"
+              event_options: null
+      responses:
+        "200":
+          description: 수정된 일정
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleEvent"
+              examples:
+                updated:
+                  $ref: "#/components/examples/ScheduleEvent"
+        "400":
+          description: id 형식 오류, 또는 `name`을 보냈는데 문자열이 아니거나 공백뿐
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                invalidId:
+                  value: { error: invalid id }
+                name:
+                  value: { error: name is required }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      tags: [schedule]
+      summary: 일정 삭제
+      description: |
+        **권한:** user_role이 1 또는 2이거나, 일정 작성자(`uid`)만 삭제할 수 있습니다.
+
+        검사 순서: id 형식(400) → 일정 존재(404) → 권한(403).
+      operationId: deleteScheduleEvent
+      responses:
+        "204":
+          description: 삭제됨 (본문 없음)
+        "400":
+          $ref: "#/components/responses/InvalidId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/EventNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /api/memo:
+    get:
+      tags: [memo]
+      summary: 월별 메모 목록
+      description: 해당 월의 메모를 `created_at`, `id` 오름차순으로 돌려줍니다. 없으면 빈 배열입니다.
+      operationId: listMemos
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: 대상 월 (`YYYY-MM`, 월은 01~12)
+          schema:
+            type: string
+            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          example: "2026-12"
+      responses:
+        "200":
+          description: 메모 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Memo"
+              examples:
+                list:
+                  value:
+                    - id: 7
+                      created_at: "2026-12-03T09:30:00.123456+00:00"
+                      month: "2026-12"
+                      title: 12월 공지
+                      body: 이번 달 레이드 일정은 수요일 저녁입니다.
+                      uid: 1
+                      display_name: 홍길동
+        "400":
+          description: "`month`가 없거나(빈 문자열 포함) 형식이 틀림"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                missing:
+                  value: { error: month is required }
+                format:
+                  value: { error: month must be in YYYY-MM format }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      tags: [memo]
+      summary: 월별 메모 만들기
+      description: |
+        메모를 만듭니다. 작성자(`uid`)는 토큰의 사용자입니다.
+        `title`, `body`는 앞뒤 공백을 지우고 저장하며, 길이도 공백을 지운 뒤 글자(코드 포인트) 수로 셉니다.
+
+        검사 순서: month → title → body.
+      operationId: createMemo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemoCreate"
+            example:
+              month: "2026-12"
+              title: 12월 공지
+              body: 이번 달 레이드 일정은 수요일 저녁입니다.
+      responses:
+        "201":
+          description: 생성된 메모
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Memo"
+              examples:
+                created:
+                  $ref: "#/components/examples/Memo"
+        "400":
+          description: 본문 값 오류
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                month:
+                  summary: month가 없거나 형식이 틀림
+                  value: { error: month must be in YYYY-MM format }
+                titleRequired:
+                  value: { error: title is required }
+                titleLength:
+                  value: { error: title must be at most 50 characters }
+                bodyRequired:
+                  value: { error: body is required }
+                bodyLength:
+                  value: { error: body must be at most 2000 characters }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
+  /health:
+    get:
+      tags: [system]
+      summary: 상태 확인
+      description: DB(`schedule_events`)에 조회가 되는지 확인합니다. **이 경로도 인증이 필요합니다.**
+      operationId: health
+      responses:
+        "200":
+          description: 정상
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthOk"
+              example:
+                ok: true
+                project: loa-schedule
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          description: DB 조회 실패
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthError"
+              example:
+                ok: false
+                error: "<DB 오류 메시지>"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        `POST /api/auth/login`으로 받은 토큰. HS256 서명, 유효기간 7일.
+        payload: `sub`(users.id 문자열), `user_id`, `user_role`, `display_name`.
+
+  parameters:
+    EventId:
+      name: id
+      in: path
+      required: true
+      description: 일정 id. 숫자만으로 된 양의 정수(안전한 정수 범위). 아니면 400 `invalid id`.
+      schema:
+        type: string
+        pattern: "^\\d+$"
+      example: "42"
+
+  responses:
+    Unauthorized:
+      description: 토큰이 없거나 올바르지 않음/만료됨
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: 로그인이 필요합니다.
+    Forbidden:
+      description: 관리자(user_role 1, 2)도 작성자도 아님
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: 일정을 변경할 권한이 없습니다.
+    InvalidId:
+      description: id가 양의 정수가 아님
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: invalid id
+    EventNotFound:
+      description: 일정이 없음
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: 일정을 찾을 수 없습니다.
+    ServerError:
+      description: DB(Supabase) 오류. `error`에 DB 오류 메시지가 들어갑니다.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: "<DB 오류 메시지>"
+
+  examples:
+    ScheduleEvent:
+      value:
+        id: 42
+        created_at: "2026-12-03T09:30:00.123456+00:00"
+        name: 카멘 하드
+        start_time: "20:00"
+        end_time: "22:00"
+        week_days: [3]
+        event_options: { difficulty: hard }
+        event_date: "2026-12-10T11:00:00+00:00"
+        user_name: 홍길동
+        uid: 1
+    Memo:
+      value:
+        id: 7
+        created_at: "2026-12-03T09:30:00.123456+00:00"
+        month: "2026-12"
+        title: 12월 공지
+        body: 이번 달 레이드 일정은 수요일 저녁입니다.
+        uid: 1
+        display_name: 홍길동
+
+  schemas:
+    Error:
+      type: object
+      description: 공통 오류 응답
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: 오류 메시지
+      example:
+        error: 로그인이 필요합니다.
+
+    LoginRequest:
+      type: object
+      required: [user_id, password]
+      properties:
+        user_id:
+          type: string
+          description: 로그인 아이디. 공백뿐이면 안 되며, 앞뒤 공백은 지우고 비교합니다.
+          minLength: 1
+        password:
+          type: string
+          description: 비밀번호. 빈 문자열이면 안 됩니다.
+          minLength: 1
+          format: password
+
+    LoginResponse:
+      type: object
+      required: [message, token]
+      properties:
+        message:
+          type: string
+          const: 로그인 성공
+        token:
+          type: string
+          description: Bearer 토큰으로 쓸 JWT (유효기간 7일)
+
+    ScheduleEvent:
+      type: object
+      description: 일정 (`schedule_events` 테이블 행 그대로)
+      required: [id, created_at, name, start_time, end_time, week_days, event_options, event_date, user_name, uid]
+      properties:
+        id:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+          description: 일정 이름 (보낸 값 그대로, trim 하지 않음)
+        start_time:
+          type: [string, "null"]
+          description: 시작 시각 (자유 형식 텍스트)
+        end_time:
+          type: [string, "null"]
+          description: 끝 시각 (자유 형식 텍스트)
+        week_days:
+          type: [array, "null"]
+          description: 요일 번호 목록 (int4[])
+          items:
+            type: integer
+        event_options:
+          description: 자유 형식 JSON (jsonb)
+          type: [object, array, string, number, boolean, "null"]
+        event_date:
+          type: [string, "null"]
+          format: date-time
+          description: 일정 날짜/시각 (timestamptz, UTC로 반환)
+        user_name:
+          type: string
+          description: 작성자 display_name (생성 시점)
+        uid:
+          type: integer
+          format: int64
+          description: 작성자 users.id
+
+    ScheduleEventFields:
+      type: object
+      description: 일정 선택 필드. `""` 또는 `null`은 null로 저장됩니다. 서버 형식 검사 없음(DB 타입이 맞지 않으면 500).
+      properties:
+        start_time:
+          type: [string, "null"]
+          description: 시작 시각 (자유 형식 텍스트)
+        end_time:
+          type: [string, "null"]
+          description: 끝 시각 (자유 형식 텍스트)
+        week_days:
+          description: 요일 번호 목록 (int4[])
+          oneOf:
+            - type: array
+              items:
+                type: integer
+            - type: "null"
+            - const: ""
+        event_options:
+          description: 자유 형식 JSON (jsonb)
+          type: [object, array, string, number, boolean, "null"]
+        event_date:
+          type: [string, "null"]
+          description: 일정 날짜/시각 (timestamptz로 해석 가능한 문자열, 예 `2026-12-10T20:00:00+09:00`)
+
+    ScheduleEventCreate:
+      description: 일정 생성 본문
+      allOf:
+        - $ref: "#/components/schemas/ScheduleEventFields"
+        - type: object
+          required: [name]
+          properties:
+            name:
+              type: string
+              description: 일정 이름. 공백뿐이면 안 됩니다(저장은 trim 없이 그대로).
+              minLength: 1
+
+    ScheduleEventUpdate:
+      description: 일정 수정 본문. 모든 필드 선택이며 보낸 필드만 바뀝니다.
+      allOf:
+        - $ref: "#/components/schemas/ScheduleEventFields"
+        - type: object
+          properties:
+            name:
+              type: string
+              description: 보낼 경우 공백뿐이면 안 됩니다(저장은 trim 없이 그대로).
+              minLength: 1
+
+    Memo:
+      type: object
+      description: 월별 메모
+      required: [id, created_at, month, title, body, uid, display_name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        month:
+          type: string
+          description: 대상 월 (`YYYY-MM`)
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        uid:
+          type: integer
+          format: int64
+          description: 작성자 users.id
+        display_name:
+          type: [string, "null"]
+          description: 작성자 이름 (작성자를 찾지 못하면 null)
+
+    MemoCreate:
+      type: object
+      required: [month, title, body]
+      properties:
+        month:
+          type: string
+          description: 대상 월 (`YYYY-MM`, 월은 01~12)
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          example: "2026-12"
+        title:
+          type: string
+          description: 제목. 앞뒤 공백을 지운 뒤 1~50자.
+          minLength: 1
+          maxLength: 50
+        body:
+          type: string
+          description: 내용. 앞뒤 공백을 지운 뒤 1~2000자.
+          minLength: 1
+          maxLength: 2000
+
+    HealthOk:
+      type: object
+      required: [ok, project]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        project:
+          type: string
+          const: loa-schedule
+
+    HealthError:
+      type: object
+      required: [ok, error]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          type: string
+          description: DB 오류 메시지
