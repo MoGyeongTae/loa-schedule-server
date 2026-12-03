@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { AuthUser } from "../util/auth/jwt";
 import { supabase } from "../supabase";
 
 export const memoRouter = Router();
@@ -31,6 +32,20 @@ function monthToMemoMonth(value: unknown): string | null {
     return null;
   }
   return `${value}-01`;
+}
+
+function parseMemoId(value: string): number | null {
+  if (!/^\d+$/.test(value)) {
+    return null;
+  }
+
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+// 일정 API(canManageEvent)와 같은 규칙: 관리자(user_role 1, 2) 또는 작성자.
+function canManageMemo(user: AuthUser, uid: number): boolean {
+  return user.user_role === 1 || user.user_role === 2 || user.id === uid;
 }
 
 function textLength(value: string): number {
@@ -137,4 +152,48 @@ memoRouter.post("/", async (req, res) => {
   }
 
   res.status(201).json(toMemoResponse(data as MemoRow));
+});
+
+memoRouter.delete("/:id", async (req, res) => {
+  const id = parseMemoId(req.params.id);
+
+  if (id == null) {
+    res.status(400).json({ error: "invalid id" });
+    return;
+  }
+
+  const { data: memo, error: findError } = await supabase
+    .from("monthly_memos")
+    .select("id, uid")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (findError) {
+    res.status(500).json({ error: findError.message });
+    return;
+  }
+
+  if (!memo) {
+    res.status(404).json({ error: "메모를 찾을 수 없습니다." });
+    return;
+  }
+
+  if (!req.user) {
+    res.status(401).json({ error: "로그인이 필요합니다." });
+    return;
+  }
+
+  if (!canManageMemo(req.user, memo.uid)) {
+    res.status(403).json({ error: "메모를 변경할 권한이 없습니다." });
+    return;
+  }
+
+  const { error } = await supabase.from("monthly_memos").delete().eq("id", id);
+
+  if (error) {
+    res.status(500).json({ error: error.message });
+    return;
+  }
+
+  res.status(204).send();
 });

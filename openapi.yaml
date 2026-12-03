@@ -426,6 +426,50 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
+  /api/memo/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: 메모 id. 숫자만으로 된 양의 정수(안전한 정수 범위). 아니면 400 `invalid id`.
+        schema:
+          type: string
+          pattern: "^\\d+$"
+        example: "7"
+    delete:
+      tags: [memo]
+      summary: 월별 메모 삭제
+      description: |
+        **권한:** user_role이 1 또는 2이거나, 메모 작성자(`uid`)만 삭제할 수 있습니다.
+
+        검사 순서: id 형식(400) → 메모 존재(404) → 권한(403).
+      operationId: deleteMemo
+      responses:
+        "204":
+          description: 삭제됨 (본문 없음)
+        "400":
+          $ref: "#/components/responses/InvalidId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 관리자(user_role 1, 2)도 작성자도 아님
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: 메모를 변경할 권한이 없습니다.
+        "404":
+          description: 메모가 없음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: 메모를 찾을 수 없습니다.
+        "500":
+          $ref: "#/components/responses/ServerError"
+
   /health:
     get:
       tags: [system]
