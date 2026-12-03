@@ -13,6 +13,15 @@ npm run dev     # 개발 (파일 변경 시 자동 재시작)
 npm start       # watch 없이 실행
 ```
 
+## 테스트
+
+```sh
+npm test            # 테스트를 한 번 실행 (Vitest)
+npm run test:watch  # 파일을 고칠 때마다 다시 실행
+```
+
+테스트는 실제 Supabase(DB)와 `.env`를 쓰지 않습니다. DB는 가짜(mock)로 바꾸고, 필요한 환경 변수(`JWT_SECRET` 등)는 테스트 안에서 테스트용 값으로 지정합니다.
+
 ## API 문서
 
 - 문서: <http://localhost:3000/docs> (Scalar)
