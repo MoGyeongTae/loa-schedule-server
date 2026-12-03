@@ -1,6 +1,6 @@
 import jwt from "jsonwebtoken";
 
-export type AuthTokenPayload = {
+type AuthTokenPayload = {
   user_id: string;
   user_role: number;
   display_name: string;
