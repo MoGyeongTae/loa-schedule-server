@@ -2,10 +2,10 @@ import cors from "cors";
 import express, { type ErrorRequestHandler } from "express";
 import { authRouter } from "./api/auth";
 import { docsRouter } from "./api/docs";
+import { healthRouter } from "./api/health";
 import { memoRouter } from "./api/memo";
 import { scheduleRouter } from "./api/schedule";
 import { requireAuth } from "./util/auth/requireAuth";
-import { supabase } from "./supabase";
 
 // 테스트에서 서버를 띄우지 않고(listen 없이) 쓸 수 있도록 app만 만들어 export한다.
 // 실제 서버 실행(listen)은 index.ts가 맡는다.
@@ -39,19 +39,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/schedule", scheduleRouter);
 app.use("/api/memo", memoRouter);
 
-app.get("/health", async (_req, res) => {
-  const { error } = await supabase
-    .from("schedule_events")
-    .select("id")
-    .limit(1);
-
-  if (error) {
-    res.status(500).json({ ok: false, error: error.message });
-    return;
-  }
-
-  res.json({ ok: true, project: "loa-schedule" });
-});
+app.use("/health", healthRouter);
 
 const jsonParseErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
   if (err?.type === "entity.parse.failed" && !res.headersSent) {
