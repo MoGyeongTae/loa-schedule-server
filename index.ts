@@ -11,9 +11,19 @@ import { supabase } from "./supabase";
 const app = express();
 const port = Number(process.env.PORT) || 3000;
 
+// CORS 허용 Origin: CORS_ORIGINS(쉼표 구분)에서 읽는다.
+// 값이 없으면 기본값 http://localhost:3000, http://127.0.0.1:3000 을 쓴다.
+const defaultCorsOrigins = ["http://localhost:3000", "http://127.0.0.1:3000"];
+const envCorsOrigins = (process.env.CORS_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+const corsOrigins =
+  envCorsOrigins.length > 0 ? envCorsOrigins : defaultCorsOrigins;
+
 app.use(
   cors({
-    origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
+    origin: corsOrigins,
   }),
 );
 
