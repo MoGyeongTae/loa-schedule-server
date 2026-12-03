@@ -1,6 +1,6 @@
 import "dotenv/config";
 import cors from "cors";
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
 import { authRouter } from "./api/auth";
 import { memoRouter } from "./api/memo";
 import { scheduleRouter } from "./api/schedule";
@@ -36,6 +36,17 @@ app.get("/health", async (_req, res) => {
 
   res.json({ ok: true, project: "loa-schedule" });
 });
+
+const jsonParseErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+  if (err?.type === "entity.parse.failed" && !res.headersSent) {
+    res.status(400).json({ error: "invalid JSON body" });
+    return;
+  }
+
+  next(err);
+};
+
+app.use(jsonParseErrorHandler);
 
 app.listen(port, () => {
   console.log(`loa-schedule-server listening on http://localhost:${port}`);
