@@ -2,6 +2,7 @@ import "dotenv/config";
 import cors from "cors";
 import express from "express";
 import { authRouter } from "./api/auth";
+import { docsRouter } from "./api/docs";
 import { memoRouter } from "./api/memo";
 import { scheduleRouter } from "./api/schedule";
 import { requireAuth } from "./util/auth/requireAuth";
@@ -18,6 +19,11 @@ app.use(
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// API 문서(/docs)는 개발 환경에서만, 로그인 없이 열리도록 requireAuth 앞에 둔다.
+if (process.env.NODE_ENV !== "production") {
+  app.use("/docs", docsRouter);
+}
+
 app.use(requireAuth);
 app.use("/api/auth", authRouter);
 app.use("/api/schedule", scheduleRouter);
