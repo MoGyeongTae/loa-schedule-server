@@ -2,7 +2,7 @@ import path from "node:path";
 import { Router } from "express";
 import { Scalar } from "@scalar/express-api-reference";
 
-// 개발용 API 문서. index.ts에서 NODE_ENV !== "production"일 때만 등록한다.
+// 개발용 API 문서. app.ts에서 NODE_ENV !== "production"일 때만 등록한다.
 const OPENAPI_PATH = path.join(__dirname, "..", "openapi.yaml");
 
 export const docsRouter = Router();

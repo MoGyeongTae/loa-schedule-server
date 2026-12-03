@@ -15,6 +15,7 @@
     "*.ts",
     "util/auth/create-user.ts",
     "util/auth/jwt.ts",
-    "util/auth/password.ts"
+    "util/auth/password.ts",
+    "api/auth.test.ts"
   ]
 }
