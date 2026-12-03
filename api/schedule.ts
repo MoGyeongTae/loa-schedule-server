@@ -192,22 +192,29 @@ scheduleRouter.put("/events/:id", async (req, res) => {
     return;
   }
 
+  const updates = {
+    ...(name !== undefined ? { name } : {}),
+    ...(start_time !== undefined
+      ? { start_time: emptyToNull(start_time) }
+      : {}),
+    ...(end_time !== undefined ? { end_time: emptyToNull(end_time) } : {}),
+    ...(week_days !== undefined ? { week_days: emptyToNull(week_days) } : {}),
+    ...(event_options !== undefined
+      ? { event_options: emptyToNull(event_options) }
+      : {}),
+    ...(event_date !== undefined
+      ? { event_date: emptyToNull(event_date) }
+      : {}),
+  };
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: "at least one field to update is required" });
+    return;
+  }
+
   const { data, error } = await supabase
     .from("schedule_events")
-    .update({
-      ...(name !== undefined ? { name } : {}),
-      ...(start_time !== undefined
-        ? { start_time: emptyToNull(start_time) }
-        : {}),
-      ...(end_time !== undefined ? { end_time: emptyToNull(end_time) } : {}),
-      ...(week_days !== undefined ? { week_days: emptyToNull(week_days) } : {}),
-      ...(event_options !== undefined
-        ? { event_options: emptyToNull(event_options) }
-        : {}),
-      ...(event_date !== undefined
-        ? { event_date: emptyToNull(event_date) }
-        : {}),
-    })
+    .update(updates)
     .eq("id", id)
     .select()
     .single();
