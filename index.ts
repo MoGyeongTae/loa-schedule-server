@@ -2,6 +2,7 @@ import "dotenv/config";
 import cors from "cors";
 import express from "express";
 import { authRouter } from "./api/auth";
+import { memoRouter } from "./api/memo";
 import { scheduleRouter } from "./api/schedule";
 import { requireAuth } from "./util/auth/requireAuth";
 import { supabase } from "./supabase";
@@ -20,6 +21,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(requireAuth);
 app.use("/api/auth", authRouter);
 app.use("/api/schedule", scheduleRouter);
+app.use("/api/memo", memoRouter);
 
 app.get("/health", async (_req, res) => {
   const { error } = await supabase
