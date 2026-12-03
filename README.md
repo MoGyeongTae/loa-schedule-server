@@ -6,7 +6,9 @@
 
 ```sh
 npm install
-# .env 에 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY(또는 SUPABASE_ANON_KEY), JWT_SECRET, PORT(선택, 기본 3000)를 설정
+# .env.example 을 .env 로 복사한 뒤 SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY(또는 SUPABASE_ANON_KEY), JWT_SECRET, PORT(선택, 기본 3000)를 설정
+# CORS_ORIGINS(선택): 허용할 Origin을 쉼표로 구분 (예: https://example.com,http://localhost:5173)
+#   비우면 기본값 http://localhost:3000, http://127.0.0.1:3000
 npm run dev     # 개발 (파일 변경 시 자동 재시작)
 npm start       # watch 없이 실행
 ```
