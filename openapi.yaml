@@ -426,6 +426,111 @@ paths:
         "500":
           $ref: "#/components/responses/ServerError"
 
+  /api/memo/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MemoId"
+    get:
+      tags: [memo]
+      summary: 메모 하나 조회
+      description: 로그인한 사용자는 누구나 조회할 수 있습니다(수정 화면용).
+      operationId: getMemo
+      responses:
+        "200":
+          description: 메모
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Memo"
+              examples:
+                memo:
+                  $ref: "#/components/examples/Memo"
+        "400":
+          $ref: "#/components/responses/InvalidId"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/MemoNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [memo]
+      summary: 메모 수정 (부분 수정)
+      description: |
+        보낸 필드만 바꿉니다(PATCH처럼 동작). 보내지 않은 필드는 그대로 둡니다.
+        검증 규칙은 `POST /api/memo`와 같습니다: `month`는 `YYYY-MM`,
+        `title`/`body`는 앞뒤 공백을 지우고 저장하며 지운 뒤 1~50자 / 1~2000자(코드 포인트 수).
+        `uid` 등 다른 필드는 바꿀 수 없습니다(무시).
+
+        **권한:** user_role이 1(최고관리자) 또는 2(일반관리자)이거나, 메모 작성자(`uid`)만 수정할 수 있습니다.
+
+        검사 순서: id 형식(400) → 메모 존재(404) → 권한(403) → month → title → body(400)
+        → 수정할 필드가 하나도 없으면 400 `at least one field to update is required`.
+
+        `month`, `title`, `body` 중 최소 한 개를 보내야 합니다. 본문이 없거나 `{}`이거나
+        수정할 수 없는 필드만 보내면 위 400이 납니다. 보낸 필드에 `null`을 넣으면 형식 오류 400입니다.
+      operationId: updateMemo
+      requestBody:
+        required: true
+        description: 수정할 필드를 최소 한 개 포함해야 합니다(없으면 400 `at least one field to update is required`).
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemoUpdate"
+            example:
+              title: 12월 공지 (수정)
+              body: 이번 달 레이드 일정은 목요일 저녁으로 바뀌었습니다.
+      responses:
+        "200":
+          description: 수정된 메모
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Memo"
+              examples:
+                updated:
+                  value:
+                    id: 7
+                    created_at: "2026-12-03T09:30:00.123456+00:00"
+                    month: "2026-12"
+                    title: 12월 공지 (수정)
+                    body: 이번 달 레이드 일정은 목요일 저녁으로 바뀌었습니다.
+                    uid: 1
+                    display_name: 홍길동
+        "400":
+          description: |
+            JSON 문법 오류, id 형식 오류, 보낸 필드의 값 오류,
+            또는 수정할 필드가 하나도 없음(본문 없음, `{}`, 수정할 수 없는 필드만 보냄)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                invalidJson:
+                  $ref: "#/components/examples/InvalidJson"
+                invalidId:
+                  value: { error: invalid id }
+                month:
+                  value: { error: month must be in YYYY-MM format }
+                titleRequired:
+                  value: { error: title is required }
+                titleLength:
+                  value: { error: title must be at most 50 characters }
+                bodyRequired:
+                  value: { error: body is required }
+                bodyLength:
+                  value: { error: body must be at most 2000 characters }
+                noFields:
+                  summary: 수정할 필드가 하나도 없음
+                  value: { error: at least one field to update is required }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MemoForbidden"
+        "404":
+          $ref: "#/components/responses/MemoNotFound"
+        "500":
+          $ref: "#/components/responses/ServerError"
+
   /health:
     get:
       tags: [system]
@@ -475,6 +580,16 @@ components:
         pattern: "^\\d+$"
       example: "42"
 
+    MemoId:
+      name: id
+      in: path
+      required: true
+      description: 메모 id. 숫자만으로 된 양의 정수(안전한 정수 범위). 아니면 400 `invalid id`.
+      schema:
+        type: string
+        pattern: "^\\d+$"
+      example: "7"
+
   responses:
     Unauthorized:
       description: 토큰이 없거나 올바르지 않음/만료됨
@@ -508,6 +623,22 @@ components:
             $ref: "#/components/schemas/Error"
           example:
             error: 일정을 찾을 수 없습니다.
+    MemoForbidden:
+      description: 관리자(user_role 1, 2)도 작성자도 아님
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: 메모를 변경할 권한이 없습니다.
+    MemoNotFound:
+      description: 메모가 없음
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: 메모를 찾을 수 없습니다.
     ServerError:
       description: DB(Supabase) 오류. `error`에 DB 오류 메시지가 들어갑니다.
       content:
@@ -702,6 +833,26 @@ components:
     MemoCreate:
       type: object
       required: [month, title, body]
+      properties:
+        month:
+          type: string
+          description: 대상 월 (`YYYY-MM`, 월은 01~12)
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          example: "2026-12"
+        title:
+          type: string
+          description: 제목. 앞뒤 공백을 지운 뒤 1~50자.
+          minLength: 1
+          maxLength: 50
+        body:
+          type: string
+          description: 내용. 앞뒤 공백을 지운 뒤 1~2000자.
+          minLength: 1
+          maxLength: 2000
+
+    MemoUpdate:
+      type: object
+      description: 메모 수정 본문. 모든 필드 선택이며 보낸 필드만 바뀝니다. 최소 한 개는 보내야 합니다.
       properties:
         month:
           type: string
