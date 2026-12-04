@@ -1,0 +1,67 @@
+# PR 자동 라벨
+#
+# 규칙 (위에서부터 처음 맞는 것 하나만 적용):
+#   0. 이미 feat/fix/chore/docs/ci/release 중 하나가 붙어 있으면 아무것도 하지 않음
+#   1. PR 제목 앞머리(Conventional Commits, 대소문자 무시)
+#      feat: / feat(...): / feat!: → feat, fix → fix, chore → chore, docs → docs, ci → ci
+#      그 밖의 앞머리(refactor, test, build, perf, style 등) → chore
+#   2. 브랜치 앞머리: feat/, fix/, chore/, docs/, ci/ → 같은 라벨
+#   3. 아무것도 안 맞으면 붙이지 않음(로그만)
+# 서버(loa-schedule-server)는 main 하나만 써서 release 규칙은 없음.
+# 같은 로직이 프론트(loa-schedule)에도 있으니 규칙을 바꿀 때 함께 맞출 것.
+name: PR label
+
+on:
+  pull_request:
+    types: [opened, reopened, edited]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const MANAGED = ['feat', 'fix', 'chore', 'docs', 'ci', 'release'];
+            const DIRECT = ['feat', 'fix', 'chore', 'docs', 'ci'];
+            const pr = context.payload.pull_request;
+
+            const existing = pr.labels.map((l) => l.name.toLowerCase());
+            const already = existing.find((n) => MANAGED.includes(n));
+            if (already) {
+              core.info(`이미 '${already}' 라벨이 있어 건너뜀`);
+              return;
+            }
+
+            let label = null;
+            const title = pr.title.trim();
+            const m = /^([a-z]+)(\([^)]*\))?!?:/i.exec(title);
+            if (m) {
+              const type = m[1].toLowerCase();
+              label = DIRECT.includes(type) ? type : 'chore';
+              core.info(`제목 앞머리 '${type}' → ${label}`);
+            } else {
+              const branch = pr.head.ref.toLowerCase();
+              const prefix = DIRECT.find((p) => branch.startsWith(`${p}/`));
+              if (prefix) {
+                label = prefix;
+                core.info(`브랜치 앞머리 '${prefix}/' → ${label}`);
+              }
+            }
+
+            if (!label) {
+              core.info(`맞는 규칙 없음 (제목: "${title}", 브랜치: "${pr.head.ref}") — 라벨 안 붙임`);
+              return;
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              labels: [label],
+            });
+            core.info(`'${label}' 라벨 추가`);
