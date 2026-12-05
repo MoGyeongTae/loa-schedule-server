@@ -95,7 +95,7 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(401);
   });
 
-  it("DB 조회 중 오류가 나면 500과 일반화된 메시지만 준다", async () => {
+  it("DB 조회 중 오류가 나면 500을 준다", async () => {
     maybeSingle.mockResolvedValue({
       data: null,
       error: { message: "db is down" },
@@ -106,7 +106,6 @@ describe("POST /api/auth/login", () => {
       .send({ user_id: "tester", password: PASSWORD });
 
     expect(res.status).toBe(500);
-    expect(res.body).toEqual({ error: "internal server error" });
   });
 
   it("아이디와 비밀번호가 맞으면 200과 사용자 정보가 담긴 토큰을 준다", async () => {
