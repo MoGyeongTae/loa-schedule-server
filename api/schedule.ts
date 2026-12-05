@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import type { AuthUser } from "../util/auth/jwt";
 import { supabase } from "../supabase";
+import { sendServerError } from "../util/http/serverError";
 
 export const scheduleRouter = Router();
 
@@ -91,7 +92,7 @@ scheduleRouter.get("/events", async (req, res) => {
     .order("id", { ascending: true });
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -130,7 +131,7 @@ scheduleRouter.post("/events", async (req, res) => {
     .single();
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -148,7 +149,7 @@ scheduleRouter.get("/events/:id", async (req, res) => {
   const { data, error } = await findScheduleEvent(id);
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -171,7 +172,7 @@ scheduleRouter.put("/events/:id", async (req, res) => {
   const { data: event, error: findError } = await findScheduleEvent(id);
 
   if (findError) {
-    res.status(500).json({ error: findError.message });
+    sendServerError(res, findError);
     return;
   }
 
@@ -220,7 +221,7 @@ scheduleRouter.put("/events/:id", async (req, res) => {
     .single();
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -238,7 +239,7 @@ scheduleRouter.delete("/events/:id", async (req, res) => {
   const { data: event, error: findError } = await findScheduleEvent(id);
 
   if (findError) {
-    res.status(500).json({ error: findError.message });
+    sendServerError(res, findError);
     return;
   }
 
@@ -257,7 +258,7 @@ scheduleRouter.delete("/events/:id", async (req, res) => {
     .eq("id", id);
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 

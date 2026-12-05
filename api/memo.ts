@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import type { AuthUser } from "../util/auth/jwt";
 import { supabase } from "../supabase";
+import { sendServerError } from "../util/http/serverError";
 
 export const memoRouter = Router();
 
@@ -115,7 +116,7 @@ memoRouter.get("/", async (req, res) => {
     .order("id", { ascending: true });
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -173,7 +174,7 @@ memoRouter.post("/", async (req, res) => {
     .single();
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -191,7 +192,7 @@ memoRouter.get("/:id", async (req, res) => {
   const { data, error } = await findMemo(id);
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -214,7 +215,7 @@ memoRouter.put("/:id", async (req, res) => {
   const { data: memo, error: findError } = await findMemo(id);
 
   if (findError) {
-    res.status(500).json({ error: findError.message });
+    sendServerError(res, findError);
     return;
   }
 
@@ -283,7 +284,7 @@ memoRouter.put("/:id", async (req, res) => {
     .single();
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 
@@ -301,7 +302,7 @@ memoRouter.delete("/:id", async (req, res) => {
   const { data: memo, error: findError } = await findMemo(id);
 
   if (findError) {
-    res.status(500).json({ error: findError.message });
+    sendServerError(res, findError);
     return;
   }
 
@@ -317,7 +318,7 @@ memoRouter.delete("/:id", async (req, res) => {
   const { error } = await supabase.from("monthly_memos").delete().eq("id", id);
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 

@@ -24,7 +24,8 @@ info:
 
     ## 오류 응답
     API 오류는 `{ "error": "<메시지>" }` 모양입니다(`/health`만 `{ ok: false, error }`).
-    500의 `error`에는 DB(Supabase) 오류 메시지가 그대로 들어갑니다.
+    DB(Supabase) 오류로 인한 500은 상세 내용을 서버 로그에만 남기고,
+    응답 `error`는 항상 `internal server error`입니다.
 
     ## 사용자 권한(user_role)
     `1`=최고관리자, `2`=일반관리자, `3`=일반유저.
@@ -100,6 +101,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
               examples:
+                db:
+                  value: { error: internal server error }
                 displayName:
                   value: { error: 사용자 이름을 확인할 수 없습니다. }
 
@@ -578,7 +581,7 @@ paths:
                 $ref: "#/components/schemas/HealthError"
               example:
                 ok: false
-                error: "<DB 오류 메시지>"
+                error: internal server error
 
 components:
   securitySchemes:
@@ -661,13 +664,13 @@ components:
           example:
             error: 메모를 찾을 수 없습니다.
     ServerError:
-      description: DB(Supabase) 오류. `error`에 DB 오류 메시지가 들어갑니다.
+      description: DB(Supabase) 오류. 상세 내용은 서버 로그에만 남고, `error`는 항상 `internal server error`입니다.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
           example:
-            error: "<DB 오류 메시지>"
+            error: internal server error
 
   examples:
     InvalidJson:
@@ -911,4 +914,4 @@ components:
           const: false
         error:
           type: string
-          description: DB 오류 메시지
+          description: 일반화된 오류 메시지(항상 `internal server error`). DB 오류 상세는 서버 로그에만 남습니다.
