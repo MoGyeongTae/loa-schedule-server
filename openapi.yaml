@@ -51,6 +51,8 @@ paths:
       description: |
         아이디/비밀번호로 로그인하고 JWT를 발급합니다. **인증 없이 호출합니다.**
         `user_id`는 앞뒤 공백을 지우고 비교합니다. 토큰 유효기간은 7일입니다.
+        같은 IP에서 15분에 10번까지 시도할 수 있고(성공·실패 모두 셉니다), 넘으면 429를 돌려줍니다.
+        남은 횟수는 `RateLimit`/`RateLimit-Policy` 응답 헤더로 알려 줍니다.
       operationId: login
       security: []
       requestBody:
@@ -73,7 +75,7 @@ paths:
                 message: 로그인 성공
                 token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiYWRtaW4ifQ.signature
         "400":
-          description: JSON 문법 오류, 또는 필수 값 누락 (`user_id`가 문자열이 아니거나 공백뿐, 또는 `password`가 비었을 때)
+          description: JSON 문법 오류, 필수 값 누락 (`user_id`가 문자열이 아니거나 공백뿐, 또는 `password`가 비었을 때), 또는 `password`가 128자를 넘을 때
           content:
             application/json:
               schema:
@@ -85,6 +87,8 @@ paths:
                   value: { error: user_id is required }
                 password:
                   value: { error: password is required }
+                passwordTooLong:
+                  value: { error: password is too long }
         "401":
           description: 아이디가 없거나 비밀번호가 틀림
           content:
@@ -93,6 +97,14 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: 아이디 또는 비밀번호가 올바르지 않습니다.
+        "429":
+          description: 같은 IP에서 15분 안에 로그인 시도가 10번을 넘음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.
         "500":
           description: DB 오류, 또는 사용자의 display_name이 비어 있음
           content:
@@ -717,8 +729,9 @@ components:
           minLength: 1
         password:
           type: string
-          description: 비밀번호. 빈 문자열이면 안 됩니다.
+          description: 비밀번호. 빈 문자열이면 안 되며, 128자를 넘으면 안 됩니다.
           minLength: 1
+          maxLength: 128
           format: password
 
     LoginResponse:
