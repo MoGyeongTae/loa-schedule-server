@@ -6,6 +6,9 @@ import { sendServerError } from "../util/http/serverError";
 export const memoRouter = Router();
 
 const MONTH_PATTERN = /^(\d{4})-(0[1-9]|1[0-2])$/;
+// 0000년은 PostgreSQL date에 없는 값이라 DB에서 500이 난다. 월 메모로 쓸 만한 범위만 받는다.
+const MIN_YEAR = 1900;
+const MAX_YEAR = 2999;
 const TITLE_MAX_LENGTH = 50;
 const BODY_MAX_LENGTH = 2000;
 
@@ -27,9 +30,17 @@ function queryString(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-// "YYYY-MM" -> "YYYY-MM-01" (memo_month 컬럼 값). 형식이 틀리면 null.
+// "YYYY-MM" -> "YYYY-MM-01" (memo_month 컬럼 값). 형식이 틀리거나 연도가 범위 밖이면 null.
 function monthToMemoMonth(value: unknown): string | null {
-  if (typeof value !== "string" || !MONTH_PATTERN.test(value)) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const match = MONTH_PATTERN.exec(value);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  if (year < MIN_YEAR || year > MAX_YEAR) {
     return null;
   }
   return `${value}-01`;

@@ -52,6 +52,8 @@ paths:
       description: |
         아이디/비밀번호로 로그인하고 JWT를 발급합니다. **인증 없이 호출합니다.**
         `user_id`는 앞뒤 공백을 지우고 비교합니다. 토큰 유효기간은 7일입니다.
+        같은 IP에서 15분에 10번까지 시도할 수 있고(성공·실패 모두 셉니다), 넘으면 429를 돌려줍니다.
+        남은 횟수는 `RateLimit`/`RateLimit-Policy` 응답 헤더로 알려 줍니다.
       operationId: login
       security: []
       requestBody:
@@ -74,7 +76,7 @@ paths:
                 message: 로그인 성공
                 token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiYWRtaW4ifQ.signature
         "400":
-          description: JSON 문법 오류, 또는 필수 값 누락 (`user_id`가 문자열이 아니거나 공백뿐, 또는 `password`가 비었을 때)
+          description: JSON 문법 오류, 필수 값 누락 (`user_id`가 문자열이 아니거나 공백뿐, 또는 `password`가 비었을 때), 또는 `password`가 128자를 넘을 때
           content:
             application/json:
               schema:
@@ -86,6 +88,8 @@ paths:
                   value: { error: user_id is required }
                 password:
                   value: { error: password is required }
+                passwordTooLong:
+                  value: { error: password is too long }
         "401":
           description: 아이디가 없거나 비밀번호가 틀림
           content:
@@ -94,6 +98,14 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: 아이디 또는 비밀번호가 올바르지 않습니다.
+        "429":
+          description: 같은 IP에서 15분 안에 로그인 시도가 10번을 넘음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.
         "500":
           description: DB 오류, 또는 사용자의 display_name이 비어 있음
           content:
@@ -118,14 +130,18 @@ paths:
         - name: event_date_start
           in: query
           required: true
-          description: 시작 날짜/시각. `Date.parse`로 읽을 수 있는 값(예 `2026-12-01`, `2026-12-01T00:00:00+09:00`). 빈 문자열은 없는 것으로 봅니다.
+          description: |
+            시작 날짜/시각. ISO 8601 형식 `YYYY-MM-DD` 또는 `YYYY-MM-DDTHH:mm[:ss[.sss]](Z|±HH:mm)`만 받습니다
+            (예 `2026-12-01`, `2026-12-01T00:00:00+09:00`, `2026-12-01T00:00:00.000Z`).
+            실제로 없는 날짜(`2026-02-31`)나 형식이 다른 값(`1`, 시간대 없는 시각)은 400입니다.
+            날짜만 주면 UTC 자정으로 봅니다. 빈 문자열은 없는 것으로 봅니다.
           schema:
             type: string
           example: "2026-12-01"
         - name: event_date_end
           in: query
           required: true
-          description: 끝 날짜/시각(포함). `event_date_start`보다 앞이면 안 됩니다.
+          description: 끝 날짜/시각(포함). 형식 규칙은 `event_date_start`와 같고, `event_date_start`보다 앞이면 안 됩니다.
           schema:
             type: string
           example: "2026-12-31T23:59:59+09:00"
@@ -174,7 +190,9 @@ paths:
       description: |
         일정을 만듭니다. `uid`와 `user_name`은 토큰의 사용자(id, display_name)로 채우며 본문 값은 무시합니다.
         선택 필드에 `""`나 `null`을 보내면 null로 저장합니다.
-        `name` 외 필드는 서버에서 형식 검사를 하지 않으므로, DB 컬럼 타입에 맞지 않는 값이면 500이 납니다.
+        각 필드는 서버에서 형식을 검사하며 맞지 않으면 400을 줍니다(`ScheduleEventFields` 참고).
+        `name` 검사 → 나머지 필드 검사 순서로 보고, 첫 번째 오류 하나만 돌려줍니다.
+        본문 크기 상한은 100kb이며 넘으면 413 `request body is too large`.
       operationId: createScheduleEvent
       requestBody:
         required: true
@@ -200,7 +218,9 @@ paths:
                 created:
                   $ref: "#/components/examples/ScheduleEvent"
         "400":
-          description: JSON 문법 오류, 또는 `name`이 문자열이 아니거나 공백뿐
+          description: |
+            JSON 문법 오류, `name`이 문자열이 아니거나 공백뿐이거나 100자 초과,
+            또는 다른 필드 형식 오류
           content:
             application/json:
               schema:
@@ -210,8 +230,32 @@ paths:
                   $ref: "#/components/examples/InvalidJson"
                 name:
                   value: { error: name is required }
+                nameTooLong:
+                  value: { error: name must be at most 100 characters }
+                time:
+                  summary: start_time / end_time 형식 오류
+                  value: { error: start_time must be in HH:MM or HH:MM:SS format }
+                weekDays:
+                  value: { error: week_days must be an array of integers from 0 to 6 }
+                weekDaysTooMany:
+                  value: { error: week_days must have at most 7 items }
+                weekDaysDuplicate:
+                  value: { error: week_days must not contain duplicate days }
+                eventOptions:
+                  value: { error: event_options must be a JSON object }
+                eventOptionsTooLarge:
+                  value: { error: event_options must be at most 4096 bytes when serialized }
+                eventDate:
+                  value: { error: "event_date must be a date string like YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS+09:00" }
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "413":
+          description: 본문이 100kb를 넘음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example: { error: request body is too large }
         "500":
           $ref: "#/components/responses/ServerError"
 
@@ -251,7 +295,9 @@ paths:
         **권한:** user_role이 1(최고관리자) 또는 2(일반관리자)이거나, 일정 작성자(`uid`)만 수정할 수 있습니다.
 
         검사 순서: id 형식(400) → 일정 존재(404) → 권한(403) → `name` 값(400)
+        → 나머지 필드 형식(400, `ScheduleEventFields` 참고)
         → 수정할 필드가 하나도 없으면 400 `at least one field to update is required`.
+        본문 크기 상한은 100kb이며 넘으면 413 `request body is too large`.
 
         수정할 필드(`name`, `start_time`, `end_time`, `week_days`, `event_options`, `event_date`)를
         최소 한 개 보내야 합니다. 본문이 없거나 `{}`이거나 수정할 수 없는 필드(`uid`, `user_name` 등)만
@@ -280,8 +326,8 @@ paths:
                   $ref: "#/components/examples/ScheduleEvent"
         "400":
           description: |
-            JSON 문법 오류, id 형식 오류, `name`을 보냈는데 문자열이 아니거나 공백뿐,
-            또는 수정할 필드가 하나도 없음(본문 없음, `{}`, 수정할 수 없는 필드만 보냄)
+            JSON 문법 오류, id 형식 오류, `name`을 보냈는데 문자열이 아니거나 공백뿐이거나 100자 초과,
+            다른 필드 형식 오류, 또는 수정할 필드가 하나도 없음(본문 없음, `{}`, 수정할 수 없는 필드만 보냄)
           content:
             application/json:
               schema:
@@ -296,12 +342,36 @@ paths:
                 noFields:
                   summary: 수정할 필드가 하나도 없음
                   value: { error: at least one field to update is required }
+                nameTooLong:
+                  value: { error: name must be at most 100 characters }
+                time:
+                  summary: start_time / end_time 형식 오류
+                  value: { error: start_time must be in HH:MM or HH:MM:SS format }
+                weekDays:
+                  value: { error: week_days must be an array of integers from 0 to 6 }
+                weekDaysTooMany:
+                  value: { error: week_days must have at most 7 items }
+                weekDaysDuplicate:
+                  value: { error: week_days must not contain duplicate days }
+                eventOptions:
+                  value: { error: event_options must be a JSON object }
+                eventOptionsTooLarge:
+                  value: { error: event_options must be at most 4096 bytes when serialized }
+                eventDate:
+                  value: { error: "event_date must be a date string like YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS+09:00" }
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/EventNotFound"
+        "413":
+          description: 본문이 100kb를 넘음
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example: { error: request body is too large }
         "500":
           $ref: "#/components/responses/ServerError"
     delete:
@@ -336,10 +406,10 @@ paths:
         - name: month
           in: query
           required: true
-          description: 대상 월 (`YYYY-MM`, 월은 01~12)
+          description: 대상 월 (`YYYY-MM`, 연도는 1900~2999, 월은 01~12)
           schema:
             type: string
-            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+            pattern: "^(19\\d{2}|2\\d{3})-(0[1-9]|1[0-2])$"
           example: "2026-12"
       responses:
         "200":
@@ -361,7 +431,7 @@ paths:
                       uid: 1
                       display_name: 홍길동
         "400":
-          description: "`month`가 없거나(빈 문자열 포함) 형식이 틀림"
+          description: "`month`가 없거나(빈 문자열 포함) 형식이 틀림 (연도가 1900~2999 밖이어도 형식 오류)"
           content:
             application/json:
               schema:
@@ -414,7 +484,7 @@ paths:
                 invalidJson:
                   $ref: "#/components/examples/InvalidJson"
                 month:
-                  summary: month가 없거나 형식이 틀림
+                  summary: month가 없거나 형식이 틀림 (연도 1900~2999 밖 포함)
                   value: { error: month must be in YYYY-MM format }
                 titleRequired:
                   value: { error: title is required }
@@ -460,7 +530,7 @@ paths:
       summary: 메모 수정 (부분 수정)
       description: |
         보낸 필드만 바꿉니다(PATCH처럼 동작). 보내지 않은 필드는 그대로 둡니다.
-        검증 규칙은 `POST /api/memo`와 같습니다: `month`는 `YYYY-MM`,
+        검증 규칙은 `POST /api/memo`와 같습니다: `month`는 `YYYY-MM`(연도 1900~2999),
         `title`/`body`는 앞뒤 공백을 지우고 저장하며 지운 뒤 1~50자 / 1~2000자(코드 포인트 수).
         `uid` 등 다른 필드는 바꿀 수 없습니다(무시).
 
@@ -720,8 +790,9 @@ components:
           minLength: 1
         password:
           type: string
-          description: 비밀번호. 빈 문자열이면 안 됩니다.
+          description: 비밀번호. 빈 문자열이면 안 되며, 128자를 넘으면 안 됩니다.
           minLength: 1
+          maxLength: 128
           format: password
 
     LoginResponse:
@@ -777,28 +848,39 @@ components:
 
     ScheduleEventFields:
       type: object
-      description: 일정 선택 필드. `""` 또는 `null`은 null로 저장됩니다. 서버 형식 검사 없음(DB 타입이 맞지 않으면 500).
+      description: 일정 선택 필드. `""` 또는 `null`은 null로 저장됩니다. 형식이 맞지 않으면 400.
       properties:
         start_time:
           type: [string, "null"]
-          description: 시작 시각 (자유 형식 텍스트)
+          description: 시작 시각 `HH:MM` 또는 `HH:MM:SS` (00:00~23:59:59)
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$"
         end_time:
           type: [string, "null"]
-          description: 끝 시각 (자유 형식 텍스트)
+          description: 끝 시각 `HH:MM` 또는 `HH:MM:SS` (00:00~23:59:59)
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$"
         week_days:
-          description: 요일 번호 목록 (int4[])
+          description: 요일 번호 목록 (int4[]). 0~6 정수, 중복 없이 최대 7개.
           oneOf:
             - type: array
+              maxItems: 7
+              uniqueItems: true
               items:
                 type: integer
+                minimum: 0
+                maximum: 6
             - type: "null"
             - const: ""
         event_options:
-          description: 자유 형식 JSON (jsonb)
-          type: [object, array, string, number, boolean, "null"]
+          description: JSON 객체 (jsonb). 배열·문자열 등은 안 됩니다. 직렬화 크기 4096바이트 이하.
+          oneOf:
+            - type: object
+            - type: "null"
+            - const: ""
         event_date:
           type: [string, "null"]
-          description: 일정 날짜/시각 (timestamptz로 해석 가능한 문자열, 예 `2026-12-10T20:00:00+09:00`)
+          description: |
+            일정 날짜/시각. `YYYY-MM-DD` 또는 `YYYY-MM-DDTHH:MM[:SS[.ffffff]][Z|±HH:MM]` 형식
+            (예 `2026-12-10T20:00:00+09:00`). 형식만 검사합니다.
 
     ScheduleEventCreate:
       description: 일정 생성 본문
@@ -809,8 +891,9 @@ components:
           properties:
             name:
               type: string
-              description: 일정 이름. 공백뿐이면 안 됩니다(저장은 trim 없이 그대로).
+              description: 일정 이름. 공백뿐이면 안 되며 최대 100자(저장은 trim 없이 그대로).
               minLength: 1
+              maxLength: 100
 
     ScheduleEventUpdate:
       description: 일정 수정 본문. 모든 필드 선택이며 보낸 필드만 바뀝니다.
@@ -820,8 +903,9 @@ components:
           properties:
             name:
               type: string
-              description: 보낼 경우 공백뿐이면 안 됩니다(저장은 trim 없이 그대로).
+              description: 보낼 경우 공백뿐이면 안 되며 최대 100자(저장은 trim 없이 그대로).
               minLength: 1
+              maxLength: 100
 
     Memo:
       type: object
@@ -860,8 +944,8 @@ components:
       properties:
         month:
           type: string
-          description: 대상 월 (`YYYY-MM`, 월은 01~12)
-          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          description: 대상 월 (`YYYY-MM`, 연도는 1900~2999, 월은 01~12)
+          pattern: "^(19\\d{2}|2\\d{3})-(0[1-9]|1[0-2])$"
           example: "2026-12"
         title:
           type: string
@@ -880,8 +964,8 @@ components:
       properties:
         month:
           type: string
-          description: 대상 월 (`YYYY-MM`, 월은 01~12)
-          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          description: 대상 월 (`YYYY-MM`, 연도는 1900~2999, 월은 01~12)
+          pattern: "^(19\\d{2}|2\\d{3})-(0[1-9]|1[0-2])$"
           example: "2026-12"
         title:
           type: string
