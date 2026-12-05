@@ -333,10 +333,10 @@ paths:
         - name: month
           in: query
           required: true
-          description: 대상 월 (`YYYY-MM`, 월은 01~12)
+          description: 대상 월 (`YYYY-MM`, 연도는 1900~2999, 월은 01~12)
           schema:
             type: string
-            pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+            pattern: "^(19\\d{2}|2\\d{3})-(0[1-9]|1[0-2])$"
           example: "2026-12"
       responses:
         "200":
@@ -358,7 +358,7 @@ paths:
                       uid: 1
                       display_name: 홍길동
         "400":
-          description: "`month`가 없거나(빈 문자열 포함) 형식이 틀림"
+          description: "`month`가 없거나(빈 문자열 포함) 형식이 틀림 (연도가 1900~2999 밖이어도 형식 오류)"
           content:
             application/json:
               schema:
@@ -411,7 +411,7 @@ paths:
                 invalidJson:
                   $ref: "#/components/examples/InvalidJson"
                 month:
-                  summary: month가 없거나 형식이 틀림
+                  summary: month가 없거나 형식이 틀림 (연도 1900~2999 밖 포함)
                   value: { error: month must be in YYYY-MM format }
                 titleRequired:
                   value: { error: title is required }
@@ -457,7 +457,7 @@ paths:
       summary: 메모 수정 (부분 수정)
       description: |
         보낸 필드만 바꿉니다(PATCH처럼 동작). 보내지 않은 필드는 그대로 둡니다.
-        검증 규칙은 `POST /api/memo`와 같습니다: `month`는 `YYYY-MM`,
+        검증 규칙은 `POST /api/memo`와 같습니다: `month`는 `YYYY-MM`(연도 1900~2999),
         `title`/`body`는 앞뒤 공백을 지우고 저장하며 지운 뒤 1~50자 / 1~2000자(코드 포인트 수).
         `uid` 등 다른 필드는 바꿀 수 없습니다(무시).
 
@@ -857,8 +857,8 @@ components:
       properties:
         month:
           type: string
-          description: 대상 월 (`YYYY-MM`, 월은 01~12)
-          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          description: 대상 월 (`YYYY-MM`, 연도는 1900~2999, 월은 01~12)
+          pattern: "^(19\\d{2}|2\\d{3})-(0[1-9]|1[0-2])$"
           example: "2026-12"
         title:
           type: string
@@ -877,8 +877,8 @@ components:
       properties:
         month:
           type: string
-          description: 대상 월 (`YYYY-MM`, 월은 01~12)
-          pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+          description: 대상 월 (`YYYY-MM`, 연도는 1900~2999, 월은 01~12)
+          pattern: "^(19\\d{2}|2\\d{3})-(0[1-9]|1[0-2])$"
           example: "2026-12"
         title:
           type: string
