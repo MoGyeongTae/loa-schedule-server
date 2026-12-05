@@ -2,6 +2,7 @@ import { Router, type Response } from "express";
 import type { AuthUser } from "../util/auth/jwt";
 import { supabase } from "../supabase";
 import { validateEventFields } from "../util/schedule/validateEventInput";
+import { parseIsoDate } from "../util/date";
 
 export const scheduleRouter = Router();
 
@@ -14,10 +15,6 @@ function emptyToNull<T>(value: T | "" | null | undefined): T | null {
 
 function queryString(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
-}
-
-function isValidDate(value: string): boolean {
-  return !Number.isNaN(Date.parse(value));
 }
 
 function parseEventId(value: string): number | null {
@@ -60,24 +57,28 @@ function requireManagePermission(
 }
 
 scheduleRouter.get("/events", async (req, res) => {
-  const event_date_start = queryString(req.query.event_date_start);
-  const event_date_end = queryString(req.query.event_date_end);
+  const rawStart = queryString(req.query.event_date_start);
+  const rawEnd = queryString(req.query.event_date_end);
 
-  if (!event_date_start || !event_date_end) {
+  if (!rawStart || !rawEnd) {
     res.status(400).json({
       error: "event_date_start and event_date_end are required",
     });
     return;
   }
 
-  if (!isValidDate(event_date_start) || !isValidDate(event_date_end)) {
+  // 엄격한 ISO 8601 + 실제 달력 날짜만 받고, 정규화한 ISO 문자열로 조회한다.
+  const event_date_start = parseIsoDate(rawStart);
+  const event_date_end = parseIsoDate(rawEnd);
+
+  if (!event_date_start || !event_date_end) {
     res.status(400).json({
       error: "event_date_start and event_date_end must be valid dates",
     });
     return;
   }
 
-  if (new Date(event_date_start) > new Date(event_date_end)) {
+  if (Date.parse(event_date_start) > Date.parse(event_date_end)) {
     res.status(400).json({
       error: "event_date_start must be before or equal to event_date_end",
     });
