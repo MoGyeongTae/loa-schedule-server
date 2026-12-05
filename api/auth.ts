@@ -3,6 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { signAuthToken } from "../util/auth/jwt";
 import { verifyPassword } from "../util/auth/password";
 import { supabase } from "../supabase";
+import { sendServerError } from "../util/http/serverError";
 
 export const authRouter = Router();
 
@@ -52,7 +53,7 @@ authRouter.post("/login", loginRateLimiter, async (req, res) => {
     .maybeSingle();
 
   if (error) {
-    res.status(500).json({ error: error.message });
+    sendServerError(res, error);
     return;
   }
 

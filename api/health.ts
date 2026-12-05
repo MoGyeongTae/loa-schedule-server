@@ -1,5 +1,9 @@
 import { Router } from "express";
 import { supabase } from "../supabase";
+import {
+  INTERNAL_ERROR_MESSAGE,
+  logServerError,
+} from "../util/http/serverError";
 
 export const healthRouter = Router();
 
@@ -10,7 +14,8 @@ healthRouter.get("/", async (_req, res) => {
     .limit(1);
 
   if (error) {
-    res.status(500).json({ ok: false, error: error.message });
+    logServerError(res, error);
+    res.status(500).json({ ok: false, error: INTERNAL_ERROR_MESSAGE });
     return;
   }
 
