@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { MemoryStore, rateLimit } from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { signAuthToken } from "../util/auth/jwt";
 import { verifyPassword } from "../util/auth/password";
 import { supabase } from "../supabase";
@@ -8,7 +8,7 @@ export const authRouter = Router();
 
 // 비밀번호 최대 길이. bcrypt는 앞 72바이트만 보므로 너무 긴 값은 의미가 없고,
 // 아주 긴 값으로 서버 CPU를 낭비시키는 것도 막는다.
-export const PASSWORD_MAX_LENGTH = 128;
+const PASSWORD_MAX_LENGTH = 128;
 
 // 없는 사용자로 로그인할 때도 진짜 사용자와 같은 시간이 걸리도록 비교에 쓰는 더미 해시.
 // 아무 비밀번호와도 맞지 않는 임의 값의 해시이며, 실제 해시와 같은 강도(rounds 12)로 만들었다.
@@ -17,17 +17,11 @@ const DUMMY_PASSWORD_HASH =
   "$2b$12$OtXKlba3PnraZcr3vltFW.upWPjul4z2FcHMeUOgTSodoi7g.3U4u";
 
 // 로그인 시도 제한: 같은 IP에서 15분에 10번까지. 넘으면 429.
-// 저장소를 export 해 두어 테스트가 테스트마다 기록을 비울 수 있게 한다.
-export const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-export const LOGIN_RATE_LIMIT_MAX = 10;
-export const loginRateLimitStore = new MemoryStore();
-
 const loginRateLimiter = rateLimit({
-  windowMs: LOGIN_RATE_LIMIT_WINDOW_MS,
-  limit: LOGIN_RATE_LIMIT_MAX,
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  store: loginRateLimitStore,
   message: {
     error: "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
   },
