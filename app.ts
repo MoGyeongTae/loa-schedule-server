@@ -27,8 +27,9 @@ app.use(
   }),
 );
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// 본문 크기 상한. 넘으면 413 (아래 payloadTooLargeHandler).
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 // API 문서(/docs)는 개발 환경에서만, 로그인 없이 열리도록 requireAuth 앞에 둔다.
 if (process.env.NODE_ENV !== "production") {
   app.use("/docs", docsRouter);
@@ -51,3 +52,14 @@ const jsonParseErrorHandler: ErrorRequestHandler = (err, _req, res, next) => {
 };
 
 app.use(jsonParseErrorHandler);
+
+const payloadTooLargeHandler: ErrorRequestHandler = (err, _req, res, next) => {
+  if (err?.type === "entity.too.large" && !res.headersSent) {
+    res.status(413).json({ error: "request body is too large" });
+    return;
+  }
+
+  next(err);
+};
+
+app.use(payloadTooLargeHandler);
