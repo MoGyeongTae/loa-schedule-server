@@ -115,14 +115,18 @@ paths:
         - name: event_date_start
           in: query
           required: true
-          description: 시작 날짜/시각. `Date.parse`로 읽을 수 있는 값(예 `2026-12-01`, `2026-12-01T00:00:00+09:00`). 빈 문자열은 없는 것으로 봅니다.
+          description: |
+            시작 날짜/시각. ISO 8601 형식 `YYYY-MM-DD` 또는 `YYYY-MM-DDTHH:mm[:ss[.sss]](Z|±HH:mm)`만 받습니다
+            (예 `2026-12-01`, `2026-12-01T00:00:00+09:00`, `2026-12-01T00:00:00.000Z`).
+            실제로 없는 날짜(`2026-02-31`)나 형식이 다른 값(`1`, 시간대 없는 시각)은 400입니다.
+            날짜만 주면 UTC 자정으로 봅니다. 빈 문자열은 없는 것으로 봅니다.
           schema:
             type: string
           example: "2026-12-01"
         - name: event_date_end
           in: query
           required: true
-          description: 끝 날짜/시각(포함). `event_date_start`보다 앞이면 안 됩니다.
+          description: 끝 날짜/시각(포함). 형식 규칙은 `event_date_start`와 같고, `event_date_start`보다 앞이면 안 됩니다.
           schema:
             type: string
           example: "2026-12-31T23:59:59+09:00"
