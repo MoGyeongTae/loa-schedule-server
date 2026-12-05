@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import type { AuthUser } from "../util/auth/jwt";
 import { supabase } from "../supabase";
+import { validateEventFields } from "../util/schedule/validateEventInput";
 import { parseIsoDate } from "../util/date";
 
 export const scheduleRouter = Router();
@@ -108,6 +109,12 @@ scheduleRouter.post("/events", async (req, res) => {
     return;
   }
 
+  const fieldError = validateEventFields(req.body ?? {});
+  if (fieldError) {
+    res.status(400).json({ error: fieldError });
+    return;
+  }
+
   if (!req.user) {
     res.status(401).json({ error: "로그인이 필요합니다." });
     return;
@@ -190,6 +197,12 @@ scheduleRouter.put("/events/:id", async (req, res) => {
 
   if (name !== undefined && (typeof name !== "string" || name.trim() === "")) {
     res.status(400).json({ error: "name is required" });
+    return;
+  }
+
+  const fieldError = validateEventFields(req.body ?? {});
+  if (fieldError) {
+    res.status(400).json({ error: fieldError });
     return;
   }
 
