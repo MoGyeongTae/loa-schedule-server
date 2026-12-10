@@ -2,8 +2,8 @@
 // 잘못된 값이 DB까지 가서 500이 나지 않도록, 라우트에서 먼저 400으로 돌려보낸다.
 // "" / null / undefined 는 검사하지 않는다(기존처럼 emptyToNull 로 null 처리되거나, PUT에서 "안 보냄"으로 처리됨).
 
-export const NAME_MAX_LENGTH = 100;
-export const EVENT_OPTIONS_MAX_BYTES = 4096;
+const NAME_MAX_LENGTH = 100;
+const EVENT_OPTIONS_MAX_BYTES = 4096;
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 // 형식 수준 검사만 한다(존재하지 않는 날짜까지 막는 엄격한 검사는 하지 않음).
