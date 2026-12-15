@@ -4,6 +4,7 @@ import { authRouter } from "./api/auth";
 import { docsRouter } from "./api/docs";
 import { healthRouter } from "./api/health";
 import { memoRouter } from "./api/memo";
+import { raidTimesRouter } from "./api/raidTimes";
 import { scheduleRouter } from "./api/schedule";
 import { requireAuth } from "./util/auth/requireAuth";
 
@@ -39,6 +40,7 @@ app.use(requireAuth);
 app.use("/api/auth", authRouter);
 app.use("/api/schedule", scheduleRouter);
 app.use("/api/memo", memoRouter);
+app.use("/api/raid-times", raidTimesRouter);
 
 app.use("/health", healthRouter);
 

@@ -5,7 +5,7 @@
 const NAME_MAX_LENGTH = 100;
 const EVENT_OPTIONS_MAX_BYTES = 4096;
 
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 // 형식 수준 검사만 한다(존재하지 않는 날짜까지 막는 엄격한 검사는 하지 않음).
 const DATE_PATTERN =
   /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)?)?$/;
