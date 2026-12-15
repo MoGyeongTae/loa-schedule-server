@@ -57,6 +57,24 @@ function requireManagePermission(
   return true;
 }
 
+/**
+ * GET /events 조회 조건(PostgREST or 필터).
+ * - 단일 일정(week_days가 null 또는 빈 배열): event_date가 start..end 안.
+ * - 반복 일정(week_days에 요일이 하나 이상): 반복 시작일(event_date)이 end 이하이면 반환.
+ *   반복 시작일이 조회 시작일보다 앞이어도 빠지지 않게 하기 위함.
+ * 빈 배열 []은 검증을 통과해 저장될 수 있으므로(프론트는 length > 0일 때만 반복으로 봄) 단일 일정으로 다룬다.
+ * 날짜 값은 parseIsoDate로 정규화된 ISO 문자열이며, 점·콜론이 있어 큰따옴표로 감싼다.
+ */
+function eventsInRangeFilter(start: string, end: string): string {
+  const s = `"${start}"`;
+  const e = `"${end}"`;
+  return [
+    `and(week_days.is.null,event_date.gte.${s},event_date.lte.${e})`,
+    `and(week_days.eq.{},event_date.gte.${s},event_date.lte.${e})`,
+    `and(week_days.neq.{},event_date.lte.${e})`,
+  ].join(",");
+}
+
 scheduleRouter.get("/events", async (req, res) => {
   const rawStart = queryString(req.query.event_date_start);
   const rawEnd = queryString(req.query.event_date_end);
@@ -89,8 +107,7 @@ scheduleRouter.get("/events", async (req, res) => {
   const { data, error } = await supabase
     .from("schedule_events")
     .select("*")
-    .gte("event_date", event_date_start)
-    .lte("event_date", event_date_end)
+    .or(eventsInRangeFilter(event_date_start, event_date_end))
     .order("id", { ascending: true });
 
   if (error) {
